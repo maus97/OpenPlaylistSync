@@ -1,0 +1,21 @@
+# Isolated Linux/Python 3.12 verification. No production volumes or environment.
+FROM python:3.12.14-slim-trixie@sha256:09f7da3bc104798d0afb40bc08d23ab2da20a76130cec1f2ef170848f5d85217
+WORKDIR /qa
+ENV UV_PROJECT_ENVIRONMENT=/opt/qa-venv \
+    OPS_ENVIRONMENT=test \
+    OPS_DATABASE_URL=sqlite:////tmp/ops-qa.db \
+    OPS_DATA_DIR=/tmp/ops-qa-data \
+    OPS_SECRET_DIR=/tmp/ops-qa-secrets \
+    OPS_SCHEDULER_ENABLED=false \
+    PYTHONDONTWRITEBYTECODE=1
+RUN python -m pip install --no-cache-dir uv==0.12.7
+COPY pyproject.toml uv.lock README.md LICENSE ./
+COPY src ./src
+RUN uv sync --frozen --all-extras
+COPY templates ./templates
+COPY static ./static
+COPY migrations ./migrations
+COPY tests ./tests
+COPY scripts ./scripts
+COPY alembic.ini requirements.lock ./
+CMD ["uv", "run", "--frozen", "pytest", "-q"]

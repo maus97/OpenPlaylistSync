@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Recovery{% endblock %}
+{% block content %}
+<section class="hero compact-hero"><div><p class="eyebrow">RECOVERY · PAIR #{{ pair.id }}</p><h1>Inspect before continuing</h1><p class="lede">OPS will not replay an uncertain write or undo later changes.</p></div></section>
+<section class="card">
+  {% if error %}<div class="alert warning" role="alert">{{ error }}</div>{% endif %}
+  {% if run %}<h2>Run #{{ run.id }} · {{ run.status|replace('_', ' ') }}</h2>{% endif %}
+  {% if comparison %}<div class="scope-callout">{% for side in comparison %}<div><strong>{{ side.name }}</strong><p>Now: {{ side.current_count }} tracks{% if side.before_count is not none %} · Before: {{ side.before_count }}{% endif %}</p>{% if side.added_since is not none %}<p class="field-help">{{ side.added_since }} additions and {{ side.removed_since }} removals since the recorded start.</p>{% endif %}</div>{% endfor %}</div><p class="field-help">These are observed membership differences, not proof of which uncertain request succeeded. External edits may also be present.</p>{% endif %}
+  {% if journal %}<h3>Write journal</h3><ul class="plan-list">{% for action in journal %}<li><strong>{{ action.operation|replace('_', ' ') }}</strong> · {{ action.provider_name }} · {{ action.status }}<br><span class="field-help">{{ action.track_key }}</span></li>{% endfor %}</ul>{% endif %}
+  {% if has_undo_evidence %}<form method="post" action="/runs/{{ run.id }}/undo" data-loading-message="Checking whether undo is safe…"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button secondary" type="submit">Prepare {{ 'redo' if run.summary_json and '"undo_of"' in run.summary_json else 'undo' }}</button></form><p class="field-help">Creates a new review only. Membership can be restored only if the current playlists still match this run's recorded result. Original ordering is not restored.</p>{% endif %}
+  {% if not error and run and run.status in ['failed', 'partially_applied', 'interrupted'] %}<details class="repair-baseline"><summary>Accept the current playlists after checking them</summary><p>Use this only when you have inspected both services and deliberately accept their current contents. This records a new baseline, resolves the incomplete-write hold and does not change either playlist. It does not finish the failed plan.</p><form method="post" action="/sync/baseline/{{ pair.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button ghost" type="submit">Accept both playlists as they are</button></form></details>{% endif %}
+  <div class="table-actions"><a class="button ghost" href="/runs?pair_id={{ pair.id }}">Pair history</a><a class="button ghost" href="/pairs/{{ pair.id }}/matches">Inspect matches</a><a class="button ghost" href="/pairs">Back to playlists</a></div>
+</section>
+{% endblock %}

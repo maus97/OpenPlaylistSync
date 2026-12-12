@@ -4,6 +4,7 @@ import re
 import unicodedata
 from collections.abc import Sequence
 
+from ops.providers.recording import automatically_viable
 from ops.providers.types import AutomaticCandidateMatch, ProviderTrack, ScoredCandidate
 
 
@@ -15,6 +16,8 @@ def _normal(value: str) -> str:
 def candidate_score(requested: ProviderTrack, candidate: ProviderTrack) -> float:
     """Score a candidate without guessing when core metadata disagrees."""
 
+    if not automatically_viable(requested, candidate):
+        return 0.0
     score = 0.0
     if requested.isrc and candidate.isrc and requested.isrc.casefold() == candidate.isrc.casefold():
         score += 100.0

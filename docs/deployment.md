@@ -108,11 +108,27 @@ applying a new sync.
 2. Run `docker compose pull` if using a published image, or obtain the updated
    source checkout.
 3. Run `docker compose up -d --build`.
-4. Check `/healthz`, Settings, and the latest activity entry.
+4. Check `/healthz`, About's installed build/schema, Settings, and the latest
+   activity entry. A GitHub merge does not update a running container.
 5. If the update fails, stop OPS, restore the volume backup, return to the
    previous image/source version, and start the service again.
 
-Migration `0011_ytmusicapi_migration` changes mapping evidence and adds a
+For a traceable local image, provide the source revision when building:
+
+```sh
+docker build --build-arg OPS_BUILD_REVISION=YOUR_COMMIT_HASH -t open-playlist-sync:local .
+docker compose up -d --no-build
+```
+
+Use an explicit worktree suffix for an uncommitted preview; do not label it as a
+clean released commit. OPS does not fetch available releases automatically.
+
+The UX quality update adds no database migration. New undo/recovery evidence is
+stored in existing run summaries; older runs are retained without invented undo
+evidence. Undo restores membership only, not original ordering. A rollback to
+the immediately preceding image uses the same schema, but always retain a backup.
+
+Migration `0011_ytmusicapi_migration` (the older provider migration) changes mapping evidence and adds a
 bounded provider-search cache. Roll back the application and database together;
 do not run an older image against a database left at revision
 `0011_ytmusicapi_migration`. Before upgrading a real deployment, back up both
@@ -121,3 +137,43 @@ paused pairs and save a new baseline before applying any changes.
 
 Run only one OPS container against a SQLite data volume. Multiple replicas can
 produce concurrent writes and are not supported.
+
+## Local administrator password recovery
+
+With access to the trusted Docker host, run:
+
+```sh
+docker compose exec ops python -m ops.security.operator
+```
+
+For a local Python installation, run `uv run python -m ops.security.operator`
+from the configured installation environment. The command requires an interactive
+terminal and asks for a new password and confirmation without echoing either.
+Do not pass passwords as command-line arguments. Existing sessions are invalidated;
+provider credentials, encryption keys, playlists and history are retained.
+There is no unauthenticated browser reset endpoint.
+
+For initial local-Python setup, retrieve the one-time code with
+`uv run python -m ops.security.bootstrap` instead of the Docker command.
+
+## Private restore and UI verification
+
+Test backup restoration into separate volumes, on a distinct loopback-only port,
+with the scheduler disabled. Never start a second scheduler on copied real
+accounts or connect a test container to the production data volume. Confirm
+schema, login and history before discarding a backup; keep encryption keys paired
+with the correct database and out of support attachments.
+
+Repository tests use injected providers and do not access real accounts. A
+repeatable Linux/Python 3.12 test image is available with:
+
+```sh
+docker build -f Dockerfile.qa -t open-playlist-sync:qa .
+docker run --rm open-playlist-sync:qa
+```
+
+`tests/browser_sync_fixture.py` additionally provides an isolated in-memory
+browser scenario. It refuses any database/environment other than its named
+disposable test configuration. Do not use its synthetic password or tokens for a
+real installation. Check desktop and narrow layouts, fresh/consumed reviews,
+confirmation cancellation, Activity and recovery without using real playlists.

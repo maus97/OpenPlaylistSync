@@ -3,12 +3,13 @@
 {% block content %}
 <section class="hero compact-hero"><div><p class="eyebrow">LOCAL ACCESS</p><h1>Unlock OPS.</h1><p class="lede">Enter your local administrator password to continue.</p></div><div class="hero-orb orb-green" aria-hidden="true"></div></section>
 <section class="card auth-card">
-  {% if error %}<div class="error-alert">{{ error }}</div>{% endif %}
+  {% if error %}<div class="error-alert" role="alert" id="login-error">{{ error }}</div>{% endif %}
   <form method="post" action="/auth/login">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Password<input type="password" name="password" autocomplete="current-password" required autofocus></label>
+    <label>Password<input id="login-password" type="password" name="password" autocomplete="current-password" required autofocus{% if error %} aria-describedby="login-error"{% endif %}></label><button class="text-link password-toggle" type="button" data-show-password="login-password" aria-pressed="false">Show password</button>
     <p class="field-help">Repeated incorrect attempts are rate-limited and temporarily locked out.</p>
     <div class="hero-actions"><button class="button primary" type="submit">Unlock</button></div>
   </form>
+  <details><summary>Forgot your local OPS password?</summary><p class="field-help">Recovery requires access to the server running OPS. Use the operator password-recovery procedure in the deployment guide. This is separate from Spotify or Google sign-in. Do not delete the database or encryption keys: doing so loses connected accounts and sync history.</p><a class="text-link" href="https://github.com/maus97/OpenPlaylistSync/blob/main/docs/deployment.md#local-password-recovery" target="_blank" rel="noopener noreferrer">Operator recovery instructions ↗</a></details>
 </section>
 {% endblock %}

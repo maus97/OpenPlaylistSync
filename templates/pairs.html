@@ -1,115 +1,31 @@
 {% extends "base.html" %}
-
-{% block title %}Playlist pairs{% endblock %}
-
+{% import '_ui.html' as ui %}
+{% block title %}Playlists{% endblock %}
 {% block content %}
-<section class="hero compact-hero">
-  <div>
-    <p class="eyebrow">PLAYLISTS</p>
-    <h1>Choose what to sync.</h1>
-    <p class="lede">Connect Spotify and YouTube Music, then pair one playlist from each service.</p>
-  </div>
-  <div class="hero-orb orb-pink"></div>
-</section>
-
-<section class="grid two-up">
-  <article class="card accent-card">
-    <div class="card-heading"><span class="icon-bubble red">↔</span><div><h2>Connect services</h2><p>Your sign-in details stay encrypted on this server.</p></div></div>
-    {% if connection_message %}<div class="success-alert">{{ connection_message }}</div>{% endif %}
-    <div class="provider-status"><span class="status-dot {{ 'active' if provider_status.spotify.connected else 'inactive' }}"></span> Spotify: {{ provider_status.spotify.health_label|default('connected') if provider_status.spotify.connected else ('ready to connect' if provider_status.spotify.configured else 'add its app details in Settings') }}</div>
-    <div class="stack-actions">
-      <form method="post" action="/auth/spotify/start"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button ghost" type="submit">Connect Spotify</button></form>
-      {% if accounts|selectattr('provider_name', 'equalto', 'spotify')|list %}<form method="post" action="/accounts/spotify/disconnect"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button ghost danger-text" type="submit">Disconnect</button></form>{% endif %}
-    </div>
-    <div class="provider-status"><span class="status-dot {{ 'active' if provider_status.youtube_music.connected else 'inactive' }}"></span> YouTube Music: {{ provider_status.youtube_music.health_label|default('connected') if provider_status.youtube_music.connected else ('ready to connect' if provider_status.youtube_music.configured else 'add its app details in Settings') }}</div>
-    <div class="stack-actions">
-      <form method="post" action="/auth/youtube_music/start"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button ghost" type="submit">Connect YouTube Music</button></form>
-      {% if accounts|selectattr('provider_name', 'equalto', 'youtube_music')|list %}<form method="post" action="/accounts/youtube_music/disconnect"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button ghost danger-text" type="submit">Disconnect</button></form>{% endif %}
-    </div>
-    {% if not provider_status.spotify.configured or not provider_status.youtube_music.configured %}<p class="muted-copy setup-hint">Add missing app details in <a href="/settings">Settings</a>.</p>{% endif %}
-  </article>
-  <article class="card">
-    <div class="card-heading"><span class="icon-bubble green">✓</span><div><h2>How syncing works</h2><p>Choose two-way sync, or let the source playlist control the target when you only have read access to the source.</p></div></div>
-    <a class="text-link" href="/settings#first-sync">Read the safety notes →</a>
-  </article>
-</section>
-
-<section class="card">
-  <div class="section-heading"><div><p class="eyebrow">SAVED PAIRS</p><h2>Playlist pairs</h2></div><span class="pill">{{ pairs|length }} total</span></div>
-  <p class="muted-copy">Scheduler: {{ scheduler_state.state }}.{% if scheduler_state.next_tick %} Next check: {{ scheduler_state.next_tick.strftime('%Y-%m-%d %H:%M') }} UTC.{% endif %}{% if scheduler_state.last_completed_at %} Last cycle completed: {{ scheduler_state.last_completed_at.strftime('%Y-%m-%d %H:%M') }} UTC.{% endif %}</p>
-  {% if scheduler_state.last_error %}<p class="error-alert" role="status">{{ scheduler_state.last_error }}</p>{% endif %}
-  {% if scheduler_state.enabled %}<form method="post" action="/system/scheduler/check"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="text-link">Run scheduled check now</button><p class="field-help">Uses your existing automatic-sync permissions and safety checks.</p></form>{% endif %}
-  {% if pairs %}
-  <div class="table-wrap"><table><thead><tr><th>Source</th><th>Target</th><th>Direction</th><th>Status</th><th></th></tr></thead><tbody>
-    {% for pair in pairs %}
-    <tr>
-      <td><strong>{{ pair.source_name }}</strong><br><span class="muted-copy">{{ pair.source_provider|replace('_', ' ')|title }}</span></td>
-      <td><strong>{{ pair.target_name }}</strong><br><span class="muted-copy">{{ pair.target_provider|replace('_', ' ')|title }}</span></td>
-      <td><form class="inline-form" method="post" action="/pairs/{{ pair.id }}/mode"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><select name="sync_mode" aria-label="Sync direction for {{ pair.source_name }}"><option value="two_way"{% if pair.sync_mode == 'two_way' %} selected{% endif %}>Two-way</option><option value="source_to_target"{% if pair.sync_mode == 'source_to_target' %} selected{% endif %}>Source controls target</option></select><button class="text-link" type="submit">Save</button></form></td>
-      <td><strong>{{ pair.status }}</strong><br><span class="muted-copy">{{ pair.schedule_detail }}</span>{% if pair.status_detail %}<p class="field-help">{{ pair.status_detail }}</p>{% endif %}{% if pair.automatic_outcome %}<p class="field-help">Last automatic check: {{ pair.automatic_outcome }}.</p>{% endif %}{% if pair.automatic_attempted_at %}<p class="field-help">Last attempt: {{ pair.automatic_attempted_at.strftime('%Y-%m-%d %H:%M') }} UTC.{% if pair.automatic_succeeded_at %}<br>Last automatic success: {{ pair.automatic_succeeded_at.strftime('%Y-%m-%d %H:%M') }} UTC.{% endif %}</p>{% endif %}</td>
-      <td><div class="table-actions"><a class="text-link" href="/pairs/{{ pair.id }}/matches">Matches</a><form class="inline-form" method="post" action="/sync/plan/{{ pair.id }}" data-loading-message="Preparing review…"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="text-link" type="submit">Review</button></form><form class="inline-form" method="post" action="/pairs/{{ pair.id }}/toggle"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="text-link" type="submit">{{ 'Pause' if pair.enabled else 'Resume' }}</button></form><form class="inline-form" method="post" action="/pairs/{{ pair.id }}/delete"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="text-link danger-text" type="submit">Delete</button></form></div></td>
-    </tr>
-    {% endfor %}
-  </tbody></table></div>
-  {% else %}<div class="empty-state"><span class="empty-icon">✦</span><h3>No pairs yet</h3><p>Connect both services, then choose or create the playlists below.</p></div>{% endif %}
-</section>
-
-{% if playlist_options %}
-<section class="card pair-setup-card">
-  <div class="section-heading pair-setup-heading"><div><p class="eyebrow">NEW PAIR</p><h2>Choose your playlists</h2><p class="muted-copy">Set where changes should flow, then review the first sync before anything is added.</p></div></div>
-  <form class="pair-setup-form" method="post" action="/pairs">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="pair-playlists">
-      <div class="pair-step"><span>1</span><div><h3>Pick the playlists</h3><p>Choose the playlist to copy from, then the one to keep in sync.</p></div></div>
-      <div class="pair-playlist-fields">
-        <label>Source playlist
-          <select name="source_selection" required>
-            <option value="">Select a source playlist</option>
-            {% for group in playlist_options %}<optgroup label="{{ group.account.provider_name|replace('_', ' ')|title }}">{% for playlist in group.playlists %}<option value="{{ group.account.id }}|{{ playlist.provider_playlist_id }}"{% if selected_source == group.account.id|string + '|' + playlist.provider_playlist_id %} selected{% endif %}>{{ playlist.name }}</option>{% endfor %}</optgroup>{% endfor %}
-            <optgroup label="Create a playlist">{% for group in playlist_options %}<option value="new:{{ group.account.id }}">New {{ group.account.provider_name|replace('_', ' ')|title }} playlist…</option>{% endfor %}</optgroup>
-          </select>
-        </label>
-        <span class="pair-flow" aria-hidden="true">→</span>
-        <label>Target playlist
-          <select name="target_selection" required>
-            <option value="">Select a target playlist</option>
-            {% for group in playlist_options %}<optgroup label="{{ group.account.provider_name|replace('_', ' ')|title }}">{% for playlist in group.playlists %}<option value="{{ group.account.id }}|{{ playlist.provider_playlist_id }}"{% if selected_target == group.account.id|string + '|' + playlist.provider_playlist_id %} selected{% endif %}>{{ playlist.name }}</option>{% endfor %}</optgroup>{% endfor %}
-            <optgroup label="Create a playlist">{% for group in playlist_options %}<option value="new:{{ group.account.id }}">New {{ group.account.provider_name|replace('_', ' ')|title }} playlist…</option>{% endfor %}</optgroup>
-          </select>
-        </label>
-      </div>
-    </div>
-    <div class="pair-options">
-      <div class="pair-option"><div class="pair-step"><span>2</span><div><h3>Choose sync behaviour</h3><p>Two-way is best for playlists you manage on both services.</p></div></div>
-        <label>Sync direction
-          <select name="sync_mode">
-            <option value="two_way"{% if selected_sync_mode == 'two_way' %} selected{% endif %}>Two-way — changes flow both ways</option>
-            <option value="source_to_target"{% if selected_sync_mode == 'source_to_target' %} selected{% endif %}>Source controls target — source is read-only</option>
-          </select>
-        </label>
-        <p class="field-help">Source controls target only writes to the target. Source additions and removals are mirrored there.</p>
-      </div>
-      <div class="pair-option"><div class="pair-step"><span>3</span><div><h3>Set up the first sync</h3><p>Nothing is removed during initial setup.</p></div></div>
-        <label>First synchronization
-          <select name="initial_sync_policy">
-            <option value="merge"{% if selected_policy == 'merge' %} selected{% endif %}>Merge missing tracks (recommended)</option>
-            <option value="source_authoritative"{% if selected_policy == 'source_authoritative' %} selected{% endif %}>Use the source playlist</option>
-            <option value="target_authoritative"{% if selected_policy == 'target_authoritative' %} selected{% endif %}>Use the target playlist</option>
-            <option value="accept_as_is"{% if selected_policy == 'accept_as_is' %} selected{% endif %}>Keep both playlists as they are</option>
-          </select>
-        </label>
-        <p class="field-help">You will review every proposed addition. Source controls target always uses the source playlist for the first sync.</p>
-      </div>
-    </div>
-    <div class="pair-setup-action"><button class="button primary" type="submit">Create pair <span aria-hidden="true">→</span></button></div>
-  </form>
-</section>
-{% endif %}
-
-{% if provider_errors %}
-<section class="card">
-  <h2>Service status</h2>
-  <ul class="plan-list">{% for account_id, error in provider_errors.items() %}<li><strong>Account #{{ account_id }}</strong><br><span class="muted-copy">{{ error }}</span></li>{% endfor %}</ul>
-</section>
-{% endif %}
+<header class="page-heading"><div><p class="eyebrow">PLAYLISTS</p><h1>{{ 'Your playlists' if pairs else 'Connect your playlists' }}</h1><p class="muted-copy">Two-way sync keeps both playlists together. Follow source updates only the following playlist.</p></div><a class="button primary" href="#create-pair">Create pair</a></header>
+{% if connection_message %}<div class="{{ 'error-alert' if request.query_params.get('connection_error') else 'success-alert' }}" role="status">{{ connection_message }}</div>{% endif %}
+{% if operation_error %}<div class="error-alert" role="alert">{{ operation_error }}</div>{% endif %}
+{% if result_message %}<div class="success-alert" role="status">{{ result_message }}{% if result_url %} <a class="text-link" href="{{ result_url }}">View result</a>{% endif %}</div>{% endif %}
+{% if result %}<div class="success-alert" role="status"><strong>Sync run #{{ result.run.id }} · {{ result.run.status|replace('_', ' ') }}</strong><p class="field-help">{{ result.events|length }} recorded operations · finished {{ ui.time(result.run.completed_at) }}. Skipped tracks remain available in Needs matching.</p><a class="text-link" href="{{ result.detail_url }}">View result and recording choices</a></div>{% endif %}
+<section class="connection-strip" id="service-status" aria-label="Service connections">
+{% for name in ['spotify', 'youtube_music'] %}{% set health = provider_status[name] %}
+<article class="connection-item"><div><strong><span class="status-dot {{ 'active' if health.connected and health.health_state|default('healthy') == 'healthy' else 'inactive' }}" aria-hidden="true"></span>{{ ui.provider(name) }}</strong><p class="field-help">{{ health.health_label if health.connected else ('Ready to connect' if health.configured else 'App details needed') }}</p>{% if health.account_name %}<p class="field-help">{{ health.account_name }}</p>{% endif %}{% if health.verified_at %}<p class="field-help">Verified {{ ui.time(health.verified_at) }}</p>{% endif %}</div>
+<div class="table-actions">{% if health.configured %}<form method="post" action="/auth/{{ name }}/start"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button ghost" type="submit">{{ 'Reconnect' if health.connected or health.requires_reconnect else 'Connect' }} {{ ui.provider(name) }}</button></form>{% else %}<a class="button ghost" href="/settings#connections">Set up {{ ui.provider(name) }}</a>{% endif %}{% if health.connected %}<a class="text-link danger-text" href="/accounts/{{ name }}/disconnect">Disconnect {{ ui.provider(name) }}</a>{% endif %}</div></article>
+{% endfor %}</section>
+<section aria-labelledby="saved-pairs-heading"><div class="section-heading"><h2 id="saved-pairs-heading">{{ pairs|length }} saved pair{{ '' if pairs|length == 1 else 's' }}</h2><a class="text-link" href="/settings#automation">Automatic sync settings</a></div>
+{% for pair in pairs %}<article class="card pair-card" id="pair-{{ pair.id }}">
+<div class="section-heading"><h3>{{ pair.source_name }}{% if pair.source_name != pair.target_name %} / {{ pair.target_name }}{% endif %}</h3><span class="pill {{ 'pill-warning' if pair.status not in ['Ready', 'Up to date'] else '' }}">{{ pair.status }}</span></div>
+<div class="pair-identities"><div><span class="field-note">{{ ui.provider(pair.source_provider) }}{% if pair.sync_mode == 'source_to_target' %} · Source{% endif %}</span><strong>{{ pair.source_name }}</strong>{% if pair.source_count is defined and pair.source_count is not none %}<span class="field-help">{{ pair.source_count }} tracks{% if pair.count_observed_at %} · observed {{ ui.time(pair.count_observed_at) }}{% endif %}</span>{% endif %}</div><span class="pair-arrow" aria-label="{{ 'One-way' if pair.sync_mode == 'source_to_target' else 'Two-way' }}">{{ '→' if pair.sync_mode == 'source_to_target' else '↔' }}</span><div><span class="field-note">{{ ui.provider(pair.target_provider) }}{% if pair.sync_mode == 'source_to_target' %} · Following playlist{% endif %}</span><strong>{{ pair.target_name }}</strong>{% if pair.target_count is defined and pair.target_count is not none %}<span class="field-help">{{ pair.target_count }} tracks</span>{% endif %}</div></div>
+<dl class="pair-facts"><div><dt>Sync behavior</dt><dd>{{ 'Follow source' if pair.sync_mode == 'source_to_target' else 'Two-way sync' }} · {{ 'Auto sync on — adds and removes' if pair.automatic and pair.enabled and scheduler_state.enabled else pair.schedule_detail }}{% if pair.interval_minutes %} · every {{ pair.interval_minutes }} minutes{% endif %}</dd></div><div><dt>Last successful sync</dt><dd>{{ ui.time(pair.last_success_at|default(pair.automatic_succeeded_at)) }}</dd></div><div><dt>Next scheduled check</dt><dd>{{ ui.time(pair.next_check_at|default(scheduler_state.next_tick), 'Checks paused') if pair.enabled else 'Pair paused' }}</dd></div>{% if pair.next_retry_at %}<div><dt>Provider retry eligible</dt><dd>{{ ui.time(pair.next_retry_at) }}</dd></div>{% endif %}</dl>
+{% if pair.automatic_checked_at %}<p class="field-help">Last checked {{ ui.time(pair.automatic_checked_at) }}{% if pair.last_run_url %} · <a class="text-link" href="{{ pair.last_run_url }}">Latest result</a>{% endif %}</p>{% endif %}
+{% if pair.status_detail %}<p class="status-reason" role="status">{{ pair.status_detail }}</p>{% endif %}{% if pair.automatic_outcome %}<p class="field-help">Last automatic outcome: {{ pair.automatic_outcome }}{% if pair.automatic_attempted_at %} · {{ ui.time(pair.automatic_attempted_at) }}{% endif %}</p>{% endif %}
+<div class="pair-actions"><form method="post" action="/sync/plan/{{ pair.id }}" data-loading-message="Preparing review…" data-loading-detail="Reading both playlists and finding matching recordings. Large playlists can take a few minutes."><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button primary" type="submit" aria-label="Review changes for {{ pair.source_name }}">Review changes</button></form><a class="button ghost" href="/pairs/{{ pair.id }}/matches">Matches</a><a class="button ghost" href="/pairs/{{ pair.id }}/unmatched">Needs matching{% if pair.unmatched_count %} ({{ pair.unmatched_count }}){% endif %}</a><a class="button ghost" href="/runs?pair_id={{ pair.id }}">History</a><form method="post" action="/pairs/{{ pair.id }}/toggle"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button ghost" type="submit" aria-label="{{ 'Pause' if pair.enabled else 'Resume' }} {{ pair.source_name }}">{{ 'Pause' if pair.enabled else 'Resume' }}</button></form></div>
+<details class="pair-options-menu"><summary>Pair settings</summary><form class="inline-form" method="post" action="/pairs/{{ pair.id }}/mode"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label>Sync direction for {{ pair.source_name }}<select name="sync_mode"><option value="two_way"{% if pair.sync_mode == 'two_way' %} selected{% endif %}>Two-way sync</option><option value="source_to_target"{% if pair.sync_mode == 'source_to_target' %} selected{% endif %}>Follow source — update only {{ ui.provider(pair.target_provider) }}</option></select></label><button class="button ghost" type="submit">Save direction</button></form><p><a class="text-link" href="/pairs/{{ pair.id }}/duplicates">Inspect duplicates</a> · <a class="text-link" href="/pairs/{{ pair.id }}/recovery">Recovery</a> · <a class="text-link danger-text" href="/pairs/{{ pair.id }}/delete">Delete pairing</a></p></details></article>
+{% else %}<div class="card empty-state"><h3>No pairs yet</h3><p>Connect both services, then choose or create one playlist on each below. Your first sync will not remove songs.</p></div>{% endfor %}</section>
+<details class="card scheduler-details"><summary>Scheduler health · {{ scheduler_state.state }}</summary><p class="muted-copy">Next wake: {{ ui.time(scheduler_state.next_tick) }} · Last completed cycle: {{ ui.time(scheduler_state.last_completed_at) }}</p>{% if scheduler_state.last_error %}<p class="error-alert" role="status">{{ scheduler_state.last_error }}</p>{% endif %}{% if scheduler_state.enabled %}<form method="post" action="/system/scheduler/check" data-loading-message="Running scheduled check…" data-loading-detail="Uses each pair's existing automatic-sync authorization and safety checks."><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="button ghost">Run scheduled check now</button></form>{% endif %}</details>
+<section class="card pair-setup-card" id="create-pair"><div class="section-heading"><div><p class="eyebrow">NEW PAIR</p><h2>Choose your playlists</h2><p class="muted-copy">Nothing changes until you review the first sync. Choose two-way only if you can edit both playlists; use Follow source for a read-only source.</p></div></div>
+{% if playlist_options %}<form class="pair-setup-form" method="post" action="/pairs" data-pair-form><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="pair-playlist-fields">
+{% for side in ['source', 'target'] %}<div class="playlist-picker"><label for="{{ side }}-search">Find a {{ 'first' if side == 'source' else 'second' }} playlist<input type="search" id="{{ side }}-search" data-select-search="{{ side }}-selection" placeholder="Type a playlist name" autocomplete="off"></label><label for="{{ side }}-selection" data-direction-label="{{ side }}">{{ 'First playlist' if side == 'source' else 'Second playlist' }}</label><select id="{{ side }}-selection" name="{{ side }}_selection" required><option value="">Select a playlist</option>{% for group in playlist_options %}<optgroup label="{{ ui.provider(group.account.provider_name) }}">{% for playlist in group.playlists %}<option value="{{ group.account.id }}|{{ playlist.provider_playlist_id }}" data-account="{{ group.account.id }}"{% if (selected_source if side == 'source' else selected_target) == group.account.id|string + '|' + playlist.provider_playlist_id %} selected{% endif %}>{{ playlist.name }}</option>{% endfor %}<option value="new:{{ group.account.id }}" data-account="{{ group.account.id }}">New {{ ui.provider(group.account.provider_name) }} playlist…</option></optgroup>{% endfor %}</select><p class="field-help" data-select-result="{{ side }}-selection" aria-live="polite"></p></div>{% endfor %}</div>
+<div class="pair-options"><label>Sync direction<select name="sync_mode" data-sync-mode><option value="two_way"{% if selected_sync_mode == 'two_way' %} selected{% endif %}>Two-way sync — changes flow both ways</option><option value="source_to_target"{% if selected_sync_mode == 'source_to_target' %} selected{% endif %}>Follow source — update only the following playlist</option></select><span class="field-help">Follow source never writes to the source, whether you own it or only have read access.</span></label><label>First synchronization<select name="initial_sync_policy" data-initial-policy><option value="merge"{% if selected_policy == 'merge' %} selected{% endif %}>Merge missing tracks (recommended)</option><option value="source_authoritative"{% if selected_policy == 'source_authoritative' %} selected{% endif %}>Add missing tracks from the first playlist</option><option value="target_authoritative"{% if selected_policy == 'target_authoritative' %} selected{% endif %}>Add missing tracks from the second playlist</option><option value="accept_as_is"{% if selected_policy == 'accept_as_is' %} selected{% endif %}>Keep both playlists as they are</option></select><span class="field-help" data-initial-help>Initial setup never removes tracks. Follow source always starts by adding missing source tracks.</span></label></div><p class="error-alert" data-pair-error hidden role="alert"></p><div class="pair-setup-action"><button class="button primary" type="submit">Continue</button></div></form>{% else %}<p class="muted-copy">Connect both services above to load available playlists. Need help? <a class="text-link" href="/settings#connections">Open setup guides</a>.</p>{% endif %}</section>
+{% if provider_errors %}<section class="card"><h2>Service messages</h2><ul class="plan-list">{% for account_id, error in provider_errors.items() %}<li><strong>{% set account = accounts|selectattr('id', 'equalto', account_id)|first %}{{ ui.provider(account.provider_name) if account else 'Provider' }}</strong><br>{{ error }}</li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

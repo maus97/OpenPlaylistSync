@@ -347,6 +347,33 @@ concurrent reconnect cannot be overwritten by an old token refresh.
 
 ## Automatic scheduler reliability
 
+### UX review and recovery evidence
+
+New Apply runs retain normalized before/after playlist membership in the existing
+safe summary JSON, alongside their pair/account/direction binding. No credential
+or authorization header is included. Reviewed undo creates a new state-bound
+plan using these exact IDs; older history without evidence cannot be undone.
+Later edits, changed bindings, ambiguous Spotify duplicate removals and protected
+one-way sources block inverse operations. Redo is a fresh inverse of the undo,
+not replay of an old API request. Original ordering is not restored. Custom
+manual workflows are never selected for automatic Apply.
+
+The recovery screen shows journal outcomes and fresh membership differences.
+Unknown write outcomes are not inferred from count changes. The operator may
+deliberately accept the current playlists as a new baseline, without writes,
+after inspecting them. This does not complete an uncertain old plan.
+
+Per-cycle preparation starts have a configurable budget (300 seconds by default)
+and pairs are ordered by oldest check first. A started write is never interrupted
+to meet the budget. The next tick considers untouched pairs first; existing
+leases, provider limits and consent remain enforced. Browser notifications are
+local and opt-in, announce condition transitions rather than repeated failures,
+and do not run when the OPS browser is closed. No third-party destination exists.
+
+Skipped retry and new recovery evidence use existing run JSON. No schema
+migration is required for this UX update. Treat summary snapshots as private
+playlist data when backing up or sharing diagnostics.
+
 Each scheduler tick enumerates pairs independently, then uses a fresh transaction
 per pair. The automatic-job lease spans review and Apply; the existing operation
 lease excludes concurrent manual mutations. All lease releases are conditional on

@@ -54,6 +54,20 @@ def run_automatic_pair(coordinator: SyncCoordinator, pair: SyncPair) -> str:
     )
     if retry_pending(coordinator.session, pair, latest):
         return "provider retry pending"
+    if latest and latest.status == "planned" and latest.approval_expires_at:
+        expiry = latest.approval_expires_at
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=UTC)
+        try:
+            metadata = json.loads(latest.summary_json or "{}")
+        except (ValueError, TypeError):
+            metadata = {}
+        if (
+            isinstance(metadata, dict)
+            and (metadata.get("manual_workflow") or metadata.get("custom_review"))
+            and expiry > datetime.now(UTC)
+        ):
+            return "Manual recovery review waiting for approval; automatic checks continue"
     baseline = SyncBaselineRepository(coordinator.session).latest_for_pair(pair.id)
     if baseline is None:
         return "manual first sync required"

@@ -1,63 +1,15 @@
 {% extends "base.html" %}
-
-{% block title %}Runs{% endblock %}
-
+{% import '_ui.html' as ui %}
+{% block title %}Activity{% endblock %}
 {% block content %}
-<section class="hero compact-hero">
-  <div><p class="eyebrow">ACTIVITY</p><h1>Sync history.</h1><p class="lede">Each preview, baseline, and applied change is recorded here.</p></div>
-  <div class="hero-orb orb-green" aria-hidden="true"></div>
-</section>
-<section class="card">
-  <div class="section-heading">
-    <div><p class="eyebrow">RECENT</p><h2>Sync runs</h2></div>
-    <a class="button ghost" href="/pairs">Open playlists</a>
-  </div>
-  {% if activity %}
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>ID</th><th>Status</th><th>Started</th><th>Finished</th><th>Changes</th></tr></thead>
-      <tbody>
-        {% for item in activity %}
-        {% set run = item.run %}
-        <tr>
-          <td>#{{ run.id }}</td>
-          <td>
-            <span class="status-dot {{ 'inactive' if run.status in ['failed', 'conflict'] else 'active' }}"></span>{{ run.status|replace('_', ' ')|title }}
-            {% if item.error.error %}<p class="field-help">{{ item.error.provider|default('Provider unknown', true)|replace('_', ' ')|title }} · {{ item.error.category|default('unclassified', true)|replace('_', ' ') }}{% if item.error.operation %} · {{ item.error.operation|replace('_', ' ') }}{% endif %}<br>{{ item.error.error }}<br>{{ item.error.resolution }}</p>{% endif %}
-          </td>
-          <td>{{ run.started_at }}</td>
-          <td>{{ run.completed_at or "–" }}</td>
-          <td>
-            {% if item.events %}
-            <details><summary>{{ item.events|length }} change{{ '' if item.events|length == 1 else 's' }}</summary><ul class="activity-events">{% for event in item.events %}<li><strong>{{ event.operation }} {{ event.destination }}</strong>: {{ event.track }}{% if event.artists %} · {{ event.artists }}{% endif %}<span class="field-note">{{ event.status }}</span></li>{% endfor %}</ul></details>
-            {% else %}–{% endif %}
-            {% if item.auto_matches %}
-            <details>
-              <summary>{{ item.auto_matches|length }} auto-matched — review suggested</summary>
-              <ul class="activity-events">
-                {% for match in item.auto_matches %}
-                <li>
-                  <strong>{{ match.requested.title }} → {{ match.selected.title }}</strong><br>
-                  {{ match.source_provider|replace('_', ' ')|title }} → {{ match.destination_provider|replace('_', ' ')|title }} · score {{ match.matching_score }}
-                  <span class="field-note">{{ match.reason }}</span>
-                  {% if match.alternatives %}<span class="field-note">Alternatives: {% for alternative in match.alternatives %}{{ alternative.track.title }}{% if alternative.track.artists %} · {{ alternative.track.artists|join(', ') }}{% endif %} (score {{ alternative.matching_score }}){% if not loop.last %}; {% endif %}{% endfor %}</span>{% endif %}
-                </li>
-                {% endfor %}
-              </ul>
-            </details>
-            {% endif %}
-            {% if item.unmatched_tracks %}
-            <details><summary>{{ item.unmatched_tracks|length }} unmatched and skipped</summary><ul class="activity-events">{% for track in item.unmatched_tracks %}<li><strong>{{ track.title }}</strong>{% if track.artists %} · {{ track.artists|join(', ') }}{% endif %}<span class="field-note">{{ track.reason }}</span></li>{% endfor %}</ul></details>
-            {% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  <p class="field-help">OPS records the exact reviewed plan and each provider write. Auto-matched recordings can be changed later from Matches. One-click undo/redo is intentionally not shown yet: it must first re-check the current playlist so it cannot undo a later manual change or remove the wrong duplicate occurrence.</p>
-  {% else %}
-  <div class="empty-state"><span class="empty-icon">✦</span><h3>No activity yet</h3><p>Create a pair, then review its first sync.</p></div>
-  {% endif %}
-</section>
+<header class="page-heading"><div><p class="eyebrow">ACTIVITY</p><h1>{{ 'Run details' if run_detail else 'Sync history' }}</h1><p class="muted-copy">Current connection health is on Playlists. These records preserve what happened, including recovered failures.</p></div><a class="button ghost" href="{{ back_url|default('/pairs') }}">{{ 'Back to Activity' if run_detail else 'Open playlists' }}</a></header>
+{% if filter_error %}<div class="error-alert" role="alert">{{ filter_error }}</div>{% endif %}
+{% if not run_detail %}<form method="get" action="/runs" class="card activity-filters"><label>Pair<select name="pair_id"><option value="">All pairs</option>{% for option in pair_options|default([]) %}<option value="{{ option.id }}"{% if filters.pair_id|string == option.id|string %} selected{% endif %}>{{ option.name }}</option>{% endfor %}</select></label><label>Status<select name="status"><option value="">All statuses</option>{% for value in ['applied', 'applied_with_skips', 'planned', 'failed', 'authorization_required', 'review_failed', 'partially_applied', 'interrupted', 'conflict', 'baseline_saved'] %}<option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ value|replace('_', ' ')|title }}</option>{% endfor %}</select></label><label>Search<input name="q" type="search" value="{{ filters.q|default('') }}" placeholder="Track, pair or error"></label><label>From date<input name="since" type="date" value="{{ filters.since|default('') }}"></label><label>To date<input name="until" type="date" value="{{ filters.until|default('') }}"></label><label class="checkbox-label"><input type="checkbox" name="include_no_changes" value="1"{% if filters.include_no_changes %} checked{% endif %}> Include no-change checks</label><div class="hero-actions"><button class="button primary" type="submit">Filter history</button><a class="button ghost" href="/runs">Clear filters</a></div></form>{% endif %}
+{% for item in activity %}{% set run = item.run %}{% set recovered = item.error.resolution|default('') in ['Resolved', 'Superseded after connection verification'] %}{% set historical = recovered or item.error.resolution|default('') == 'Historical' %}<article class="card activity-card" id="run-{{ run.id }}"><div class="section-heading"><div><h2><a href="{{ item.detail_url|default('/runs/' ~ run.id) }}">Run #{{ run.id }}</a> · {{ item.pair_name|default('Playlist pair ' ~ run.pair_id) }}</h2><p class="field-help">Started {{ ui.time(run.started_at) }}{% if run.completed_at %} · Finished {{ ui.time(run.completed_at) }}{% endif %}</p></div><span class="pill {{ 'pill-warning' if run.status in ['failed', 'conflict', 'authorization_required', 'review_failed', 'partially_applied'] and not historical else '' }}">{{ 'Recovered · earlier failure' if item.error.error and recovered else 'Historical failure' if item.error.error and historical else run.status|replace('_', ' ')|title }}</span></div>
+{% if item.error.error %}<div class="{{ 'historical-message' if historical else 'error-alert' }}"><strong>{{ ui.provider(item.error.provider|default('Provider unknown', true)) }} · {{ item.error.category|default('unclassified', true)|replace('_', ' ') }}</strong>{% if item.error.operation %} · {{ item.error.operation|replace('_', ' ') }}{% endif %}<p>{{ 'This earlier attempt did not complete. The connection problem is now resolved or superseded.' if recovered else 'This earlier attempt did not complete. Open the pair to see its current status.' if historical else item.error.error }}</p><span class="field-help">{{ item.error.resolution }}</span>{% if historical %}<details><summary>Original failure message</summary><p>{{ item.error.error }}</p></details>{% else %}<p><a class="text-link" href="/pairs#pair-{{ run.pair_id }}">View current status and next action</a></p>{% endif %}</div>{% endif %}
+{% if item.events %}<details{% if run_detail %} open{% endif %}><summary>{{ item.events|length }} recorded operation{{ '' if item.events|length == 1 else 's' }}</summary><ul class="activity-events">{% for event in item.events %}<li><strong>{{ event.operation }} {{ event.destination }}</strong>: {{ event.track }}{% if event.artists %} · {{ event.artists }}{% endif %}<span class="field-note">{{ event.outcome|default(event.status|replace('_', ' ')) }}</span></li>{% endfor %}</ul></details>{% elif not item.error.error %}<p class="field-help">No playlist writes recorded.</p>{% endif %}
+{% if item.auto_matches %}<details><summary>{{ item.auto_matches|length }} automatic recording choice{{ '' if item.auto_matches|length == 1 else 's' }}</summary><ul class="activity-events">{% for match in item.auto_matches %}<li><strong>{{ match.requested.title }} → {{ match.selected.title }}</strong><p class="field-help">{{ ui.provider(match.source_provider) }} → {{ ui.provider(match.destination_provider) }} · {{ match.reason }}</p>{% if match.alternatives %}<details><summary>Matching evidence (not a confidence percentage)</summary><p class="field-help">Ranking score: {{ match.matching_score }}. Alternatives: {% for alternative in match.alternatives %}{{ alternative.track.title }} · {{ alternative.track.artists|join(', ') }} ({{ alternative.matching_score }}){% if not loop.last %}; {% endif %}{% endfor %}</p></details>{% endif %}<a class="text-link" href="{{ match.matches_url|default('/pairs/' ~ run.pair_id ~ '/matches') }}">Inspect saved match</a></li>{% endfor %}</ul></details>{% endif %}
+{% if item.unmatched_tracks %}<details><summary>{{ item.unmatched_tracks|length }} unmatched and skipped</summary><ul class="activity-events">{% for track in item.unmatched_tracks %}<li><strong>{{ track.title }}</strong>{% if track.artists %} · {{ track.artists|join(', ') }}{% endif %}<p class="field-help">{{ track.reason }}</p></li>{% endfor %}</ul><a class="text-link" href="/pairs/{{ run.pair_id }}/unmatched">Retry or choose a recording</a></details>{% endif %}
+<div class="table-actions"><a class="text-link" href="/pairs#pair-{{ run.pair_id }}">Open pair</a>{% if not run_detail %}<a class="text-link" href="{{ item.detail_url|default('/runs/' ~ run.id) }}">Run details</a>{% endif %}{% if run.status in ['partially_applied', 'interrupted'] %}<a class="text-link" href="/pairs/{{ run.pair_id }}/recovery">Review incomplete writes</a>{% endif %}{% if item.has_undo_evidence %}<form method="post" action="/runs/{{ run.id }}/undo" data-loading-message="Preparing inverse review…" data-loading-detail="Checking exact playlist occurrences and later edits. Nothing changes until Apply."><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="text-link">{{ 'Prepare redo review' if item.undo_of else 'Prepare undo review' }}</button></form>{% endif %}</div></article>{% else %}<section class="card empty-state"><h2>No matching activity</h2><p>{{ 'Try different filters or include no-change checks.' if filters else 'Create a pair, then review its first sync.' }}</p></section>{% endfor %}
+{% if next_url %}<a class="button ghost" href="{{ next_url }}">Older activity</a>{% endif %}
 {% endblock %}

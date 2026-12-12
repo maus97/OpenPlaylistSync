@@ -40,6 +40,12 @@ jobs:
       - name: Lint
         run: uv run --frozen ruff check .
 
+      - name: Check browser scripts and private notification behavior
+        run: |
+          node --check static/app.js
+          node --check static/notifications.js
+          node scripts/check_browser_notifications.cjs
+
       - name: Static security analysis
         run: uv run --frozen bandit -q -r src
 
@@ -75,7 +81,7 @@ jobs:
           persist-credentials: false
 
       - name: Build Docker image
-        run: docker build --tag open-playlist-sync:ci .
+        run: docker build --build-arg OPS_BUILD_REVISION="$GITHUB_SHA" --tag open-playlist-sync:ci .
 
       - name: Scan image for Critical and High vulnerabilities
         run: >-

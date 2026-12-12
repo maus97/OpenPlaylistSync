@@ -33,6 +33,15 @@ The repository was reviewed and verified on 31 August 2026 at commit
 - The development computer currently runs Python 3.14, while OPS targets Python
   3.12. CI and the Docker image use the correct target version.
 
+> Historical planning document: the completion priorities and phases below
+> describe an earlier milestone, not the installed application's missing
+> features. Local authentication/CSRF, pagination, occurrence baselines, durable
+> journals, automatic consent and connection-health recovery now exist. The
+> typed destructive phrase described here is superseded by reviewed button
+> approval. Use [architecture](architecture.md), [deployment](deployment.md)
+> and the repository's UX implementation report for current behavior. Do not
+> remove working safeguards or add a second identity system from this old plan.
+
 ## What "fully working" means
 
 OPS is ready for general use when an operator can perform the following

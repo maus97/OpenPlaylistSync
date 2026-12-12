@@ -26,6 +26,11 @@ TOKEN_REFRESH_SKEW_SECONDS = 300
 class YouTubeMusicOAuthError(ProviderError):
     """A sanitized device-flow failure safe to display to the administrator."""
 
+    def __init__(self, message: str, *, code: str = "unknown") -> None:
+        super().__init__(message)
+        self.code = code
+        self.retryable = code in {"authorization_pending", "slow_down", "unavailable"}
+
 
 class OAuthCredentialsClient(Protocol):
     """Small injectable OAuth surface used by OPS."""
@@ -49,7 +54,8 @@ def _safe_oauth_error(payload: object) -> YouTubeMusicOAuthError:
         "invalid_grant": "Google authorization expired; start the connection again.",
     }
     return YouTubeMusicOAuthError(
-        messages.get(str(error), "Google could not complete authorization.")
+        messages.get(str(error), "Google could not complete authorization."),
+        code=str(error or "unknown"),
     )
 
 
@@ -135,7 +141,10 @@ class YouTubeMusicAuthService:
         try:
             payload = operation()
         except (requests.RequestException, YTMusicError, ValueError, TypeError) as exc:
-            raise YouTubeMusicOAuthError("Google authorization could not be reached") from exc
+            raise YouTubeMusicOAuthError(
+                "Google authorization could not be reached; wait and check again.",
+                code="unavailable",
+            ) from exc
         if not isinstance(payload, Mapping):
             raise YouTubeMusicOAuthError("Google returned an invalid authorization response")
         if payload.get("error"):

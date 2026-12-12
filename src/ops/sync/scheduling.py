@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
-from ops.models import SyncAction, SyncRun
+from ops.models import ProviderAccount, SyncAction, SyncRun
 from ops.providers.health import active_incidents, retry_pending, utc
 from ops.storage.repositories import SyncRunRepository
 from ops.sync.automatic import automation_binding, run_automatic_pair
@@ -66,7 +66,11 @@ def evaluate_pair(coordinator, pair):
         if incidents:
             incident = max(incidents, key=lambda i: utc(i.retry_at))
             pair.automatic_next_at = max(utc(pair.automatic_next_at), utc(incident.retry_at))
-            outcome = f"Waiting for {incident.category} retry (account #{incident.account_id})"
+            account = session.get(ProviderAccount, incident.account_id)
+            label = {"spotify": "Spotify", "youtube_music": "YouTube Music"}.get(
+                account.provider_name if account else "", "provider"
+            )
+            outcome = f"Waiting for {label} {incident.category.replace('_', ' ')} retry"
         else:
             pair.automatic_next_at = max(
                 utc(pair.automatic_next_at),

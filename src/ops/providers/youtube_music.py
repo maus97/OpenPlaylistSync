@@ -29,6 +29,7 @@ from ops.providers.base import (
     TrackUnavailable,
 )
 from ops.providers.errors import NetworkFailure, http_failure
+from ops.providers.recording import automatically_viable
 from ops.providers.types import (
     AutomaticCandidateMatch,
     ProviderPlaylist,
@@ -934,6 +935,8 @@ class YTMusicApiProvider:
 
         by_recording: dict[tuple[object, ...], tuple[float, ProviderTrack]] = {}
         for candidate in candidates:
+            if not manual and not automatically_viable(requested, candidate):
+                continue
             item = (scorer(requested, candidate), candidate)
             key = cls._recording_key(candidate)
             previous = by_recording.get(key)

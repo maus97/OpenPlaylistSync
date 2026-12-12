@@ -52,13 +52,27 @@ class SyntheticProvider:
     def add_tracks(self, playlist_id, tracks):
         self.tracks.extend(
             replace(
-                track, title=f"Artist - {track.title} (Official Audio)", artists=("Artist - Topic",)
+                track,
+                title=f"Artist - {track.title} (Official Audio)",
+                artists=("Artist - Topic",),
+                occurrence_id=f"synthetic-entry-{len(self.tracks) + index}",
             )
-            for track in tracks
+            for index, track in enumerate(tracks)
         )
 
     def remove_tracks(self, playlist_id, tracks, **kwargs):
-        raise AssertionError("The add-only browser scenario must never remove a track")
+        # Only this guarded disposable app has these providers. Exact occurrence
+        # removal enables reviewed undo/redo without contacting any real service.
+        for track in tracks:
+            matching = [
+                item
+                for item in self.tracks
+                if item.provider_track_id == track.provider_track_id
+                and (not track.occurrence_id or item.occurrence_id == track.occurrence_id)
+            ]
+            if len(matching) != 1:
+                raise AssertionError("Synthetic removal requires one exact occurrence")
+            self.tracks.remove(matching[0])
 
 
 Base.metadata.create_all(engine)
@@ -71,11 +85,19 @@ with SessionLocal() as session:
     credentials = ProviderAccountRepository(
         session, CredentialCipher(get_settings().credential_encryption_key)
     )
-    credentials.save_credentials(source, {"access_token": "synthetic-not-a-real-token"})
+    credentials.save_credentials(
+        source,
+        {
+            "access_token": "synthetic-not-a-real-token",
+            "refresh_token": "synthetic-not-a-real-refresh-token",
+            "expires_at": "2100-01-01T00:00:00+00:00",
+        },
+    )
     credentials.save_credentials(
         target,
         {
             "access_token": "synthetic-not-a-real-token",
+            "refresh_token": "synthetic-not-a-real-refresh-token",
             "auth_scheme": YOUTUBE_MUSIC_AUTH_SCHEME,
             "expires_at": 4102444800,
         },

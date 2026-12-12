@@ -566,3 +566,327 @@ def test_scheduled_tick_applies_only_after_enabled(pair_context, monkeypatch):
     assert spotify.writes == 1
     main.run_scheduled_sync()
     assert spotify.writes == 1
+
+
+@pytest.mark.parametrize("adapter_name", ["spotify", "youtube_music"])
+@pytest.mark.parametrize(
+    "source_title,candidate_title,source_rating,candidate_rating",
+    [
+        ("Song", "Song", True, False),
+        ("Song", "Song", False, True),
+        ("Song", "Song (Live)", None, None),
+        ("Song (Acoustic)", "Song", None, None),
+        ("Song (Remix)", "Song", None, None),
+        ("Song", "Song (Cover)", None, None),
+        ("Song", "Song (Instrumental)", None, None),
+        ("Song", "Song (Karaoke)", None, None),
+        ("Song", "Song (Sped up)", None, None),
+    ],
+)
+def test_automatic_full_path_skips_known_contradiction_only(
+    pair_context, adapter_name, source_title, candidate_title, source_rating, candidate_rating
+):
+    from ops.providers.youtube_music import YTMusicApiProvider
+
+    _, pair, coordinator, spotify, _ = pair_context
+    adapter = SpotifyProvider if adapter_name == "spotify" else YTMusicApiProvider
+    contradiction = ProviderTrack(
+        "youtube_music:alternate",
+        candidate_title,
+        ("Artist",),
+        duration_ms=180_000,
+        explicit=candidate_rating,
+    )
+
+    class Destination(PlaylistProvider):
+        resolve_search_candidates = staticmethod(adapter.resolve_search_candidates)
+        best_available_match = staticmethod(adapter.best_available_match)
+
+        def search_track(self, track):
+            self.searches += 1
+            if track.title == "Unrelated safe addition":
+                return replace(track, provider_track_id="youtube_music:safe")
+            return adapter.resolve_search_candidates(track, (contradiction,))
+
+        def close_track_candidates(self, track):
+            return (contradiction,)
+
+    destination = Destination("youtube_music", [])
+    coordinator.provider_factory = lambda account, _: (
+        spotify if account.id == pair.source_account_id else destination
+    )
+    coordinator.accept_current_state(pair)
+    coordinator.settings.automatic_sync_bindings = [automation_binding(pair)]
+    spotify.tracks.extend(
+        [
+            ProviderTrack(
+                "spotify:requested",
+                source_title,
+                ("Artist",),
+                duration_ms=180_000,
+                explicit=source_rating,
+            ),
+            ProviderTrack("spotify:safe", "Unrelated safe addition", ("Artist",)),
+        ]
+    )
+    assert run_automatic_pair(coordinator, pair) == "applied with 1 unmatched track skipped"
+    assert [track.provider_track_id for track in destination.tracks] == ["youtube_music:safe"]
+    assert run_automatic_pair(coordinator, pair) == "up to date"
+    pending = coordinator.pending_skipped_items(pair)
+    assert len(pending) == 1
+    assert pending[0]["title"] == source_title
+
+
+def test_selected_recording_can_be_revised_without_writes(pair_context, monkeypatch):
+    import json
+
+    _, pair, coordinator, spotify, youtube = pair_context
+    spotify.tracks = [ProviderTrack("spotify:song", "Requested song", ("Artist",), explicit=True)]
+    first = ProviderTrack(
+        "youtube_music:first", "Requested song (Live)", ("Artist",), explicit=False
+    )
+    second = replace(
+        first, provider_track_id="youtube_music:second", title="Requested song (Remix)"
+    )
+    monkeypatch.setattr(youtube, "search_track", lambda _: None)
+    monkeypatch.setattr(youtube, "close_track_candidates", lambda _: (first, second), raising=False)
+    review = coordinator.prepare_review(pair)
+    selected = coordinator.select_candidate(pair, review.review_id, 0, first.provider_track_id)
+    assert selected.unresolved_actions == ()
+    assert selected.resolved_additions[0].requested.title == "Requested song"
+    assert selected.resolved_additions[0].selected == first
+    assert selected.resolved_additions[0].manual
+    assert selected.resolved_additions[0].candidates == (first, second)
+    revised = coordinator.select_candidate(pair, review.review_id, 0, second.provider_track_id)
+    assert revised.resolved_additions[0].selected == second
+    assert youtube.writes == spotify.writes == 0
+    apply_review(coordinator, pair, replace(revised, approval_token=review.approval_token))
+    assert youtube.tracks[0].provider_track_id == second.provider_track_id
+    assert coordinator.prepare_review(pair).plan.actions == ()
+    run = coordinator.session.get(SyncRun, review.review_id)
+    assert json.loads(run.summary_json)["manual_choice_indices"] == [0]
+
+
+def test_skipped_queue_retry_ignore_and_source_safety(pair_context, monkeypatch):
+    from ops.sync.coordinator import ReviewNotApplicable
+
+    session, pair, coordinator, spotify, youtube = pair_context
+    coordinator.accept_current_state(pair)
+    coordinator.settings.automatic_sync_bindings = [automation_binding(pair)]
+    spotify.tracks = [ProviderTrack("spotify:missing", "Missing", ("Artist",))]
+    monkeypatch.setattr(youtube, "search_track", lambda _: None)
+    assert run_automatic_pair(coordinator, pair) == "applied with 1 unmatched track skipped"
+    item = coordinator.pending_skipped_items(pair)[0]
+    coordinator.set_skipped_ignored(pair, item["run_id"], item["action_index"], ignored=True)
+    assert coordinator.pending_skipped_items(pair)[0]["ignored"]
+    coordinator.set_skipped_ignored(pair, item["run_id"], item["action_index"], ignored=False)
+    assert not coordinator.pending_skipped_items(pair)[0]["ignored"]
+    candidate = ProviderTrack("youtube_music:found", "Missing", ("Artist",))
+    monkeypatch.setattr(youtube, "search_track", lambda _: candidate)
+    baseline_count = len(list(session.scalars(select(SyncBaseline))))
+    retry = coordinator.prepare_skipped_retry(
+        pair, item["run_id"], item["action_index"], refresh_search=True
+    )
+    assert retry.resolved_additions[0].selected == candidate
+    assert len(list(session.scalars(select(SyncBaseline)))) == baseline_count
+    assert youtube.writes == 0
+    apply_review(coordinator, pair, retry)
+    assert youtube.tracks == [candidate]
+    assert coordinator.pending_skipped_items(pair) == ()
+    assert coordinator.prepare_review(pair).plan.actions == ()
+    with pytest.raises(ReviewNotApplicable, match="already linked"):
+        coordinator.prepare_skipped_retry(pair, item["run_id"], item["action_index"])
+
+
+def test_retry_rejects_source_removal_and_duplicate_source(pair_context, monkeypatch):
+    from ops.sync.coordinator import ReviewNotApplicable
+
+    _, pair, coordinator, spotify, youtube = pair_context
+    coordinator.accept_current_state(pair)
+    coordinator.settings.automatic_sync_bindings = [automation_binding(pair)]
+    song = ProviderTrack("spotify:missing", "Missing", ("Artist",))
+    spotify.tracks = [song]
+    monkeypatch.setattr(youtube, "search_track", lambda _: None)
+    run_automatic_pair(coordinator, pair)
+    item = coordinator.pending_skipped_items(pair)[0]
+    spotify.tracks = []
+    with pytest.raises(ReviewNotApplicable):
+        coordinator.prepare_skipped_retry(pair, item["run_id"], 0)
+    spotify.tracks = [song, song]
+    coordinator.accept_current_state(pair)
+    with pytest.raises(ReviewNotApplicable, match="repeated copies"):
+        coordinator.prepare_skipped_retry(pair, item["run_id"], 0)
+    assert youtube.writes == spotify.writes == 0
+
+
+def test_apply_never_researches_or_promotes_an_unresolved_review(pair_context, monkeypatch):
+    _, pair, coordinator, spotify, youtube = pair_context
+    coordinator.accept_current_state(pair)
+    coordinator.settings.automatic_sync_bindings = [automation_binding(pair)]
+    spotify.tracks = [ProviderTrack("spotify:song", "Song", ("Artist",), explicit=True)]
+    wrong = ProviderTrack("youtube_music:wrong", "Song", ("Artist",), explicit=False)
+    searches = []
+
+    def search(track):
+        searches.append(track)
+        return wrong
+
+    monkeypatch.setattr(youtube, "search_track", search)
+    assert run_automatic_pair(coordinator, pair) == "applied with 1 unmatched track skipped"
+    assert len(searches) == 1
+    assert youtube.writes == 0
+    assert youtube.tracks == []
+
+
+def test_repeated_retry_reuses_negative_evidence_within_cooldown(pair_context, monkeypatch):
+    _, pair, coordinator, spotify, youtube = pair_context
+    coordinator.accept_current_state(pair)
+    coordinator.settings.automatic_sync_bindings = [automation_binding(pair)]
+    spotify.tracks = [ProviderTrack("spotify:missing", "Missing", ("Artist",))]
+    searches = []
+
+    def search(track):
+        searches.append(track)
+        return None
+
+    monkeypatch.setattr(youtube, "search_track", search)
+    run_automatic_pair(coordinator, pair)
+    item = coordinator.pending_skipped_items(pair)[0]
+    coordinator.prepare_skipped_retry(pair, item["run_id"], 0, refresh_search=True)
+    coordinator.prepare_skipped_retry(pair, item["run_id"], 0, refresh_search=True)
+    assert len(searches) == 2  # initial + one explicit retry, never repeated quota spending
+    assert youtube.writes == 0
+
+
+def test_retry_follows_either_source_without_writing_to_read_only_origin(pair_context, monkeypatch):
+    from ops.sync.coordinator import ReviewNotApplicable
+
+    _, pair, coordinator, spotify, youtube = pair_context
+    pair.source_account_id, pair.target_account_id = pair.target_account_id, pair.source_account_id
+    pair.source_playlist_id, pair.target_playlist_id = (
+        pair.target_playlist_id,
+        pair.source_playlist_id,
+    )
+    pair.sync_mode = "source_to_target"
+    coordinator.session.commit()
+    coordinator.accept_current_state(pair)
+    coordinator.settings.automatic_sync_bindings = [automation_binding(pair)]
+    youtube.tracks = [ProviderTrack("youtube_music:requested", "Requested", ("Artist",))]
+    monkeypatch.setattr(spotify, "search_track", lambda _: None)
+    run_automatic_pair(coordinator, pair)
+    item = coordinator.pending_skipped_items(pair)[0]
+    candidate = ProviderTrack("spotify:found", "Requested", ("Artist",))
+    monkeypatch.setattr(spotify, "search_track", lambda _: candidate)
+    review = coordinator.prepare_skipped_retry(pair, item["run_id"], 0, refresh_search=True)
+    assert review.plan.actions[0].side is Side.TARGET
+    apply_review(coordinator, pair, review)
+    assert spotify.tracks == [candidate]
+    assert youtube.writes == 0
+    with pytest.raises(ReviewNotApplicable):
+        coordinator.prepare_skipped_retry(pair, item["run_id"], 0)
+
+
+def test_saved_mapping_display_uses_observed_metadata_without_changing_identity(
+    pair_context, monkeypatch
+):
+    _, pair, coordinator, spotify, youtube = pair_context
+    requested = ProviderTrack("spotify:requested", "Song", ("Artist",), explicit=True)
+    chosen = ProviderTrack(
+        "youtube_music:chosen",
+        "Song (Live)",
+        ("Artist",),
+        album="Live album",
+        duration_ms=201_000,
+        explicit=False,
+    )
+    spotify.tracks = [requested]
+    monkeypatch.setattr(youtube, "search_track", lambda _: None)
+    monkeypatch.setattr(youtube, "close_track_candidates", lambda _: (chosen,), raising=False)
+    review = coordinator.prepare_review(pair)
+    selected = coordinator.select_candidate(pair, review.review_id, 0, chosen.provider_track_id)
+    apply_review(coordinator, pair, replace(selected, approval_token=review.approval_token))
+    spotify.tracks.append(requested)
+    second = coordinator.prepare_review(pair)
+    assert len(second.resolved_additions) == 1
+    evidence = second.resolved_additions[0]
+    assert evidence.selected.title == "Song (Live)"
+    assert evidence.selected.explicit is False
+    assert evidence.selected.album == "Live album"
+    assert evidence.metadata_known
+    assert evidence.provenance == "saved_mapping"
+    assert evidence.action.track.key == second.plan.actions[0].track.key
+    apply_review(coordinator, pair, second)
+    assert len(youtube.tracks) == 2
+    assert coordinator.prepare_review(pair).plan.actions == ()
+
+
+def test_saved_mapping_display_flags_unobserved_destination_metadata(pair_context, monkeypatch):
+    _, pair, coordinator, spotify, youtube = pair_context
+    pair.sync_mode = "source_to_target"
+    coordinator.session.commit()
+    requested = ProviderTrack("spotify:requested", "Song", ("Artist",), explicit=True)
+    chosen = ProviderTrack("youtube_music:chosen", "Song (Live)", ("Artist",), explicit=False)
+    spotify.tracks = [requested]
+    monkeypatch.setattr(youtube, "search_track", lambda _: None)
+    monkeypatch.setattr(youtube, "close_track_candidates", lambda _: (chosen,), raising=False)
+    review = coordinator.prepare_review(pair)
+    selected = coordinator.select_candidate(pair, review.review_id, 0, chosen.provider_track_id)
+    apply_review(coordinator, pair, replace(selected, approval_token=review.approval_token))
+    youtube.tracks = []
+    repair = coordinator.prepare_review(pair)
+    assert repair.resolved_additions[0].selected.provider_track_id == chosen.provider_track_id
+    assert not repair.resolved_additions[0].metadata_known
+    assert repair.resolved_additions[0].provenance == "saved_mapping"
+    assert (
+        coordinator.load_review(pair, repair.review_id).resolved_additions[0].metadata_known
+        is False
+    )
+    assert youtube.writes == 1
+
+
+def test_skipped_queue_keeps_quiet_old_items_beyond_history_page(pair_context, monkeypatch):
+    import json
+
+    from ops.storage.repositories import SyncActionRepository, SyncRunRepository
+    from ops.sync.domain import ReconciliationAction, ReconciliationPlan, TrackState
+    from ops.sync.serialization import encode_plan
+
+    session, pair, coordinator, spotify, youtube = pair_context
+    coordinator.accept_current_state(pair)
+    coordinator.settings.automatic_sync_bindings = [automation_binding(pair)]
+    requested = ProviderTrack("spotify:missing", "Missing", ("Artist",))
+    spotify.tracks = [requested]
+    monkeypatch.setattr(youtube, "search_track", lambda _: None)
+    run_automatic_pair(coordinator, pair)
+    old = coordinator.pending_skipped_items(pair)[0]
+    for index in range(501):
+        stale = replace(
+            TrackState.from_provider_track(requested),
+            source_provider_track_id=f"spotify:gone-{index}",
+        )
+        run = SyncRunRepository(session).start(pair_id=pair.id)
+        run.status = "applied_with_skips"
+        run.plan_json = encode_plan(
+            ReconciliationPlan(
+                (
+                    ReconciliationAction(
+                        Side.TARGET, ActionType.ADD_TRACK, stale, "Historical skip"
+                    ),
+                ),
+                (),
+            )
+        )
+        run.summary_json = (
+            "not-json" if index % 2 else json.dumps({"ignored_skipped_indices": None})
+        )
+        journal = SyncActionRepository(session).plan(run, 0, "target", "add_track", stale.key)
+        journal.status = "skipped"
+    session.commit()
+    pending = coordinator.pending_skipped_items(pair)
+    assert len(pending) == 1
+    assert pending[0]["run_id"] == old["run_id"]
+    original = session.get(SyncRun, old["run_id"])
+    original.summary_json = json.dumps({"ignored_skipped_indices": [None, {}, "0", True]})
+    session.commit()
+    assert not coordinator.pending_skipped_items(pair)[0]["ignored"]
+    assert youtube.writes == 0

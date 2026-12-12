@@ -5,26 +5,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#121212">
     <title>{% block title %}Open Playlist Sync{% endblock %} · OPS</title>
-    <link rel="stylesheet" href="/static/style.css?v=match-columns-1">
+    <link rel="stylesheet" href="/static/style.css?v=ux-quality-2">
     <script src="/static/app.js" defer></script>
+    <script src="/static/notifications.js" defer></script>
   </head>
   <body>
-    <div class="page-loading" id="page-loading" hidden role="status" aria-live="polite">
-      <div class="loading-card"><span class="loading-spinner" aria-hidden="true"></span><div><strong id="page-loading-message">Preparing review…</strong><p>OPS is checking each track on the other service. Large playlists can take a few minutes.</p></div></div>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div class="page-loading" id="page-loading" hidden role="status" aria-live="polite" tabindex="-1">
+      <div class="loading-card"><span class="loading-spinner" aria-hidden="true"></span><div><strong id="page-loading-message">Working…</strong><p id="page-loading-detail">This can take a few minutes. Keep this page open.</p><p id="page-loading-elapsed" class="field-help" aria-live="off">Elapsed: 0 seconds</p><p class="field-help">No progress percentage is available; OPS will show the result when the request finishes.</p></div></div>
     </div>
     <div class="app-shell">
       <header class="topbar">
         <a class="brand" href="/"><span class="brand-mark">↯</span><span>open<span class="brand-green">playlist</span><span class="brand-pink">sync</span></span></a>
+        {% set current_path = request.url.path if request.url is defined else '' %}
         {% if request.session.get("local_admin_authenticated") %}<nav class="nav-links" aria-label="Primary navigation">
-          <a href="/pairs">Playlists</a>
-          <a href="/runs">Activity</a>
-          <a href="/settings">Settings</a>
-          <a href="/about">About</a>
-          <a class="nav-cta" href="/pairs">Create pair</a>
+          <a href="/pairs"{% if current_path.startswith('/pairs') or current_path.startswith('/sync') %} aria-current="page"{% endif %}>Playlists</a>
+          <a href="/runs"{% if current_path.startswith('/runs') %} aria-current="page"{% endif %}>Activity</a>
+          <a href="/settings"{% if current_path.startswith('/settings') or current_path.startswith('/setup') %} aria-current="page"{% endif %}>Settings</a>
+          <a href="/about"{% if current_path == '/about' %} aria-current="page"{% endif %}>About</a>
+          <a class="nav-cta" href="/pairs#create-pair">Create pair</a>
           <form method="post" action="/auth/logout" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="nav-logout" type="submit">Lock</button></form>
         </nav>{% endif %}
       </header>
-      <main class="page-shell">{% block content %}{% endblock %}</main>
+      <main class="page-shell" id="main-content" tabindex="-1">{% block content %}{% endblock %}</main>
       <footer class="footer"><span>OPS · private and local</span><span><a href="/about">About</a> · <a href="/healthz">System health</a></span></footer>
     </div>
   </body>

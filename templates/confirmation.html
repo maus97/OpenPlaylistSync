@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Confirm change{% endblock %}
+{% block content %}
+<header class="page-heading"><div><p class="eyebrow">CONFIRM CONFIGURATION CHANGE</p><h1>{{ confirmation.title }}</h1></div></header>
+<section class="card narrow-card"><p>{{ confirmation.message }}</p><ul class="setup-list">{% for detail in confirmation.details %}<li>{{ detail }}</li>{% endfor %}</ul><form method="post" action="{{ confirmation.action }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="confirmation_token" value="{{ confirmation.token }}"><input type="hidden" name="confirmed" value="on"><div class="hero-actions"><a class="button ghost" href="{{ confirmation.cancel_url }}">Cancel</a><button class="button secondary" type="submit">{{ confirmation.button_label }}</button></div></form></section>
+{% endblock %}

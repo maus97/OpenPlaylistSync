@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from ops.providers.base import TrackUnavailable
+from ops.providers.recording import automatically_viable
 from ops.providers.types import ProviderTrack
 from ops.sync.domain import ActionType, ReconciliationAction, ReconciliationPlan, Side, TrackState
 from ops.sync.safety import Approval, validate_approval
@@ -92,8 +93,10 @@ class SyncExecutor:
             provider_track = _provider_track(action.track)
             if action.action is ActionType.ADD_TRACK:
                 resolved = (pre_resolved_tracks or {}).get(index)
-                if resolved is None:
+                if resolved is None and pre_resolved_tracks is None:
                     resolved = provider.search_track(provider_track)
+                    if resolved is not None and not automatically_viable(provider_track, resolved):
+                        resolved = None
                 if resolved is None:
                     if skip_unresolved:
                         skipped_indices.append(index)

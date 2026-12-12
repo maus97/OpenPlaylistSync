@@ -26,15 +26,19 @@ RUN /opt/venv/bin/python -m pip install --no-deps /wheels/open_playlist_sync-*.w
 
 FROM ${PYTHON_IMAGE} AS runtime
 
+ARG OPS_BUILD_REVISION=unknown
+
 LABEL org.opencontainers.image.title="Open Playlist Sync" \
       org.opencontainers.image.source="https://github.com/maus97/OpenPlaylistSync" \
-      org.opencontainers.image.licenses="AGPL-3.0-or-later"
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.revision="${OPS_BUILD_REVISION}"
 
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     OPS_STATIC_DIR=/app/static \
-    OPS_TEMPLATES_DIR=/app/templates
+    OPS_TEMPLATES_DIR=/app/templates \
+    OPS_BUILD_REVISION=${OPS_BUILD_REVISION}
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \

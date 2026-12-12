@@ -3,14 +3,14 @@
 {% block content %}
 <section class="hero compact-hero"><div><p class="eyebrow">FIRST-RUN SECURITY</p><h1>Secure your OPS.</h1><p class="lede">Use the one-time setup code from the server, then create the local password required to open OPS.</p></div><div class="hero-orb orb-green" aria-hidden="true"></div></section>
 <section class="card auth-card">
-  {% if error %}<div class="error-alert">{{ error }}</div>{% endif %}
+  {% if error %}<div class="error-alert" role="alert">{{ error }}</div>{% endif %}
   <form method="post" action="/auth/setup">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>One-time setup code<input type="password" name="bootstrap_code" autocomplete="one-time-code" minlength="32" maxlength="512" required autofocus></label>
-    <p class="field-help">On the server, run <code>docker compose exec ops python -m ops.security.bootstrap</code>. The code stops working as soon as the administrator is created.</p>
-    <label>Create password<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+    <p class="field-help">The setup code proves you control this server. It is not the password you are creating, and stops working as soon as setup finishes.</p><details><summary>Get the one-time setup code</summary><p class="field-help">Docker: run <code>docker compose exec ops python -m ops.security.bootstrap</code> on the server.<br>Local Python: from the OPS checkout with the same app configuration, run <code>uv run python -m ops.security.bootstrap</code>.</p></details>
+    <label>Create password<input id="setup-password" type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required></label><button class="text-link password-toggle" type="button" data-show-password="setup-password" aria-pressed="false">Show password</button>
     <label>Confirm password<input type="password" name="password_confirmation" autocomplete="new-password" minlength="12" maxlength="256" required></label>
-    <p class="field-help">Use a password or passphrase of at least 12 characters. OPS stores a memory-hard password verifier, never the password itself.</p>
+    <p class="field-help">Use a unique password or several-word passphrase of at least 12 characters. OPS stores a protected verifier, never your password. This is only for unlocking OPS.</p>
     <div class="hero-actions"><button class="button primary" type="submit">Secure OPS</button></div>
   </form>
 </section>

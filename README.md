@@ -6,8 +6,8 @@ Spotify and YouTube Music.
 
 This repository contains a runnable, operator-assisted application. Provider
 credentials and sync settings can be entered from the local web UI; playlist
-pairs can be selected in the browser, and every write remains guarded by plan
-review and explicit safety checks.
+pairs can be selected in the browser. Writes require a fresh manual review or
+separately authorized automatic synchronization, with server-side safety checks.
 
 ## Design commitments
 
@@ -46,7 +46,7 @@ uv sync --extra dev
 uv run uvicorn ops.main:app --reload
 ```
 
-The scaffold exposes a health endpoint:
+The application exposes a health endpoint:
 
 ```text
 http://127.0.0.1:8000/healthz
@@ -71,8 +71,9 @@ uv run alembic upgrade head
 
 The migration establishes the persistence boundary, encrypted credential
 storage, and encrypted GUI configuration storage. Provider authentication is
-started from `/settings` and `/pairs`; synchronization still requires the
-operator's review and approval flow.
+started from `/settings` and `/pairs`. Initial synchronization requires review;
+later checks can apply verified changes if automatic additions/removals have
+been explicitly authorized for the pair.
 
 ## Docker
 
@@ -140,7 +141,35 @@ responsible for certificates and TLS termination.
 After saving settings, open `/pairs`, connect Spotify and YouTube Music, choose
 playlists, select an initial-sync policy, and review the first non-destructive
 plan. OPS saves the baseline only after the reviewed initial state is complete.
-Review each later plan before applying it.
+Review later changes manually, or separately enable scheduled automatic additions
+and removals. Impossible matches remain in **Needs matching**, where a single
+song can be retried, chosen manually or ignored without resetting the pair.
+
+### Inspecting and recovering changes
+
+**Activity** supports pair/status/date/search filters and individual run details.
+**Matches** shows the Spotify and YouTube Music recordings alongside each other;
+you can search and correct a saved choice without changing its origin identity.
+New successful runs record before/after membership evidence for **Prepare undo**
+and **Prepare redo**. These create fresh reviews, not immediate writes. Later
+playlist edits and ambiguous duplicate occurrences block an unsafe inverse;
+original ordering is not restored. Older runs without evidence remain historical.
+
+After an uncertain provider write, use **Recovery** to compare the journal with
+fresh playlist contents. OPS does not blindly replay a timed-out write. Accepting
+the current state deliberately saves a new baseline without finishing the old
+plan or altering either playlist. **Duplicate inspection** is read-only until
+you request an occurrence-safe reviewed removal. Identical Spotify duplicates
+require manual correction because its API cannot safely target one occurrence.
+
+Optional browser notifications are off by default and operate locally while OPS
+is open. They do not send playlist contents to an external notification service.
+Google External/Testing refresh tokens may expire after seven days; the Google
+guide explains the separate Cloud publishing and reauthorization steps.
+
+Forgotten local OPS passwords can be reset only by an operator with server access.
+See the deployment guide; never delete the database or encryption keys to recover
+access. About shows the installed version, supplied build revision and schema.
 
 ### Provider access setup
 

@@ -11,6 +11,7 @@ import httpx
 
 from ops.providers.base import AuthorizationRequired, ProviderUnavailable
 from ops.providers.errors import NetworkFailure, PermissionDenied, http_failure
+from ops.providers.recording import automatically_viable
 from ops.providers.types import (
     AutomaticCandidateMatch,
     ProviderPlaylist,
@@ -424,12 +425,16 @@ class SpotifyProvider:
 
     @classmethod
     def _ranked_candidates(
-        cls, requested: ProviderTrack, candidates: Sequence[ProviderTrack]
+        cls, requested: ProviderTrack, candidates: Sequence[ProviderTrack], *, manual: bool = False
     ) -> tuple[tuple[float, ProviderTrack], ...]:
         """Score and collapse duplicate Spotify catalogue entries."""
 
         ranked = sorted(
-            ((cls._search_score(requested, candidate), candidate) for candidate in candidates),
+            (
+                (cls._search_score(requested, candidate), candidate)
+                for candidate in candidates
+                if manual or automatically_viable(requested, candidate)
+            ),
             key=lambda item: (
                 item[0],
                 -abs((requested.duration_ms or 0) - (item[1].duration_ms or 0)),
@@ -559,7 +564,7 @@ class SpotifyProvider:
         requested = self._search_metadata(track)
         if requested is None:
             return ()
-        scored = self._ranked_candidates(requested, self._search_candidates(requested))
+        scored = self._ranked_candidates(requested, self._search_candidates(requested), manual=True)
         return tuple(candidate for score, candidate in scored if score >= 70.0)[:5]
 
     def create_playlist(self, name: str, description: str | None = None) -> ProviderPlaylist:

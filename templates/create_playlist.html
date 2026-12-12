@@ -12,7 +12,7 @@
   <div class="hero-orb {% if account.provider_name == 'spotify' %}orb-green{% else %}orb-pink{% endif %}" aria-hidden="true"></div>
 </section>
 
-<section class="card narrow-card">
+<section class="card narrow-card">{% if error %}<div class="error-alert" role="alert">{{ error }}</div>{% endif %}
   <form method="post" action="/playlists">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="account_id" value="{{ account.id }}">
@@ -21,12 +21,12 @@
     <input type="hidden" name="initial_sync_policy" value="{{ initial_sync_policy }}">
     <input type="hidden" name="sync_mode" value="{{ sync_mode }}">
     <label>Playlist name
-      <input name="name" required maxlength="100" autofocus placeholder="My synced playlist">
+      <input name="name" value="{{ suggested_name|default('') }}" required maxlength="100" autofocus placeholder="My synced playlist">
     </label>
     <label>Description (optional)
-      <input name="description" maxlength="300" placeholder="Created with Open Playlist Sync">
+      <input name="description" value="{{ description|default('') }}" maxlength="300" placeholder="Created with Open Playlist Sync">
     </label>
-    <div class="hero-actions"><button class="button primary" type="submit">Create playlist</button><a class="button ghost" href="/pairs">Cancel</a></div>
+    <div class="hero-actions"><button class="button primary" type="submit">Create playlist</button><a class="button ghost" href="{{ cancel_url|default('/pairs#create-pair') }}">Cancel</a></div>
   </form>
 </section>
 {% endblock %}

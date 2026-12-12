@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = False
     automatic_sync_bindings: list[str] = []
     sync_interval_minutes: int = 60
+    scheduler_cycle_budget_seconds: int = 300
     explicit_preference: Literal["no_preference", "prefer_explicit", "prefer_clean"] = (
         "no_preference"
     )

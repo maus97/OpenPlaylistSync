@@ -25,6 +25,7 @@ class SchedulerService:
         self.last_completed_at = None
         self.last_error = None
         self.cycles = 0
+        self.last_duration_seconds = None
         self._last_progress = time.monotonic()
         self._busy_since = None
         self._lock = threading.Lock()
@@ -90,6 +91,7 @@ class SchedulerService:
                 "Scheduler cycle failed; retry scheduled: %s", diagnostic(exc)
             )
         finally:
+            self.last_duration_seconds = round(time.monotonic() - self._busy_since, 3)
             self.last_completed_at = datetime.now(UTC)
             self.cycles += 1
             self._last_progress = time.monotonic()
@@ -149,6 +151,7 @@ class SchedulerService:
             "last_completed_at": self.last_completed_at,
             "cycles": self.cycles,
             "last_error": self.last_error,
+            "last_duration_seconds": self.last_duration_seconds,
         }
 
     def shutdown(self) -> None:

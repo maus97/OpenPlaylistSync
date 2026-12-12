@@ -1,0 +1,10 @@
+{% macro provider(name) -%}{{ 'YouTube Music' if name == 'youtube_music' else 'Spotify' if name == 'spotify' else name }}{%- endmacro %}
+
+{% macro time(value, empty='Not yet') -%}
+{% if value %}<time data-local-time datetime="{{ value.isoformat() if value.isoformat is defined else value }}" title="{{ value }} UTC">{{ value.strftime('%d %b %Y, %H:%M') if value.strftime is defined else value }} UTC</time>{% else %}{{ empty }}{% endif %}
+{%- endmacro %}
+
+{% macro recording(track) -%}
+<strong>{{ track.title }}</strong>{% if track.artists %}<span class="recording-artists">{{ track.artists|join(', ') }}</span>{% endif %}
+<span class="recording-meta">{% if track.album %}{{ track.album }} · {% endif %}{% if track.duration_ms %}{{ (track.duration_ms // 60000)|int }}:{{ '%02d'|format((track.duration_ms // 1000 % 60)|int) }} · {% endif %}{% if track.explicit is true %}Explicit{% elif track.explicit is false %}Clean{% else %}Rating unknown{% endif %}</span>
+{%- endmacro %}

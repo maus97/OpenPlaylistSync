@@ -103,7 +103,7 @@ def _complete_setup(client: TestClient, settings: Settings) -> str:
 def test_playlist_page_survives_expired_google_refresh(tmp_path, monkeypatch):
     from ops.providers.base import AuthorizationRequired
 
-    client, factory, settings = _isolated_client(tmp_path, monkeypatch)
+    client, factory, settings = _isolated_client(tmp_path, monkeypatch, ytmusic_configured=True)
     with client:
         _complete_setup(client, settings)
         with factory() as session:
@@ -125,8 +125,8 @@ def test_playlist_page_survives_expired_google_refresh(tmp_path, monkeypatch):
         response = client.get("/pairs")
         assert response.status_code == 200
         assert "Authorization could not be renewed" in response.text
-        assert "Connect YouTube Music" in response.text
-        assert "Service status" in response.text
+        assert "Reconnect YouTube Music" in response.text
+        assert "Service messages" in response.text
 
 
 def test_automatic_settings_preserve_secrets_and_require_csrf(tmp_path, monkeypatch):
@@ -268,11 +268,11 @@ def test_activity_shows_nonblocking_auto_match_and_unmatched_evidence(tmp_path, 
 
         response = client.get("/runs")
         assert response.status_code == 200
-        assert "auto-matched — review suggested" in response.text
+        assert "automatic recording choice" in response.text.lower()
         assert "Girlfriend → Girlfriend" in response.text
-        assert "score 103.0" in response.text
+        assert "Ranking score: 103.0" in response.text
         assert "Girlfriend (Mandarin Version)" in response.text
-        assert "score 100.0" in response.text
+        assert "100.0" in response.text
         assert "unmatched and skipped" in response.text
         assert "Unavailable song" in response.text
 
@@ -302,6 +302,9 @@ def test_replacing_an_existing_baseline_is_csrf_protected(tmp_path, monkeypatch)
 
         def accept_current_state(self, pair: SyncPair) -> None:
             accepted_pair_ids.append(pair.id)
+
+        def pending_skipped_items(self, _pair: SyncPair) -> tuple:
+            return ()
 
     monkeypatch.setattr(routes, "SyncCoordinator", Coordinator)
     with client:
@@ -369,7 +372,18 @@ def test_candidate_picker_labels_clean_and_explicit_recordings() -> None:
         csrf_token="test-csrf",
         error=None,
         plan=ReconciliationPlan((), ()),
-        review=SimpleNamespace(baseline_upgrade_required=False, review_id=1),
+        review=SimpleNamespace(
+            baseline_upgrade_required=False,
+            review_id=1,
+            source_track_count=None,
+            target_track_count=None,
+            source_name="First playlist",
+            target_name="Second playlist",
+            approval_expires_at=None,
+            resolved_additions=(),
+            auto_matches=(),
+            replacement=False,
+        ),
         pair=SimpleNamespace(id=1),
         candidate_options=(choice,),
         unresolved_tracks=(),
@@ -580,7 +594,7 @@ def test_review_and_oauth_initiation_are_csrf_protected_posts(
     rejected = client.post(f"/sync/plan/{pair_id}", data={"csrf_token": csrf})
     assert rejected.status_code == 409
     assert "text/html" in rejected.headers["content-type"]
-    assert "Back to playlists" in rejected.text
+    assert f'href="/pairs#pair-{pair_id}"' in rejected.text
     assert "&lt;script&gt;unsafe&lt;/script&gt;" in rejected.text
     assert "<script>unsafe</script>" not in rejected.text
     assert "Apply changes" not in rejected.text
@@ -649,6 +663,13 @@ def test_ytmusicapi_reconnects_one_legacy_account_and_pauses_its_pairs(
     csrf = _csrf(client.get("/settings").text)
     start = client.post("/auth/youtube_music/start", data={"csrf_token": csrf})
     assert start.status_code == 200
+
+    class PollAfterInterval(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.now(tz) + timedelta(seconds=6)
+
+    monkeypatch.setattr(routes, "datetime", PollAfterInterval)
     response = client.post(
         "/auth/youtube_music/complete",
         data={"csrf_token": csrf},
@@ -706,9 +727,14 @@ def test_disconnect_clears_account_scoped_search_evidence(
         pair_id = pair.id
 
     csrf = _csrf(client.get("/settings").text)
+    confirmation = client.get("/accounts/youtube_music/disconnect")
     response = client.post(
         "/accounts/youtube_music/disconnect",
-        data={"csrf_token": csrf},
+        data={
+            "csrf_token": csrf,
+            "confirmed": "on",
+            "confirmation_token": confirmation.context["confirmation"]["token"],
+        },
         follow_redirects=False,
     )
 

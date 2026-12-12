@@ -41,7 +41,9 @@
       <li>On the <strong>Audience</strong> or <strong>Test users</strong> screen, add the Google account that owns your YouTube Music playlists. Save each step.</li>
       <li>If Google shows an unverified-app warning during sign-in, choose the option to continue. That is expected for a private personal app that has not gone through verification.</li>
     </ol>
-    <p class="field-help">Testing-mode authorizations can expire after seven days. If Google later asks you to reconnect, repeat the OPS approval step.</p>
+    <div class="scope-callout"><strong>Testing is for short trials, not unattended syncing.</strong><span>For an External app in Testing, Google normally expires refresh tokens after seven days when using OPS's YouTube scope. Reconnecting starts another trial authorization; it does not permanently fix Testing-mode expiry.</span></div>
+    <h3>For ongoing use</h3><ol class="setup-list"><li>In the same project, finish <strong>Branding</strong> (app name, support and contact details), confirm <strong>Audience</strong> and the intended accounts, and review <strong>Data Access</strong> for the required YouTube scope.</li><li>In <strong>Audience → Publishing status</strong>, review Google's requirements and choose <strong>Publish app / In production</strong> when appropriate. Sensitive-scope verification, user limits or organization policies may still apply; OPS cannot bypass them.</li><li>After changing publishing status, reconnect YouTube Music in OPS and approve a new grant for the intended Google account. Keep the same project and device client.</li></ol>
+    <p class="field-help">OPS refreshes ordinary access-token expiry automatically. Revoked/expired refresh grants require new approval. Production status removes the Testing-specific seven-day rule, not every possible reason for expiry. <a class="text-link" href="https://developers.google.com/identity/protocols/oauth2#expiration" target="_blank" rel="noopener noreferrer">Google's expiration guidance ↗</a>. OPS cannot determine your Cloud publishing status from a failed token alone.</p>
   </div>
 
   <div class="guide-step">

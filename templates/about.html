@@ -3,6 +3,7 @@
 {% block title %}About{% endblock %}
 
 {% block content %}
+{% set build_info = build_info|default(build|default({})) %}
 <section class="hero compact-hero">
   <div>
     <p class="eyebrow">ABOUT OPS</p>
@@ -15,11 +16,11 @@
 <section class="grid two-up">
   <article class="card accent-card">
     <div class="card-heading"><span class="icon-bubble green">↔</span><div><h2>What it is</h2><p>One local service for two music libraries.</p></div></div>
-    <p class="muted-copy">OPS compares paired playlists, shows the proposed changes, and lets you apply only the changes you approve. It supports two-way reconciliation while keeping the final decision with you.</p>
+    <p class="muted-copy">OPS keeps Spotify and YouTube Music playlists together with two-way sync or one-way Follow source. Review changes manually, or explicitly authorize automatic additions and removals for each pair. First sync never removes songs.</p>
   </article>
   <article class="card">
     <div class="card-heading"><span class="icon-bubble red">⌁</span><div><h2>Why it was designed</h2><p>Privacy and control come first.</p></div></div>
-    <p class="muted-copy">OPS was designed for people who use more than one music service but do not want their playlists, credentials, or listening data sent to another hosted sync service. It runs on your own machine or private server, has no telemetry, encrypts provider credentials at rest, and keeps destructive changes behind review.</p>
+    <p class="muted-copy">OPS was designed for people who use more than one music service but do not want their playlists, credentials, or listening data sent to another hosted sync service. It runs on your own machine or private server, has no telemetry, and encrypts provider credentials at rest. Removals require a fresh manual review or your explicit automatic-sync authorization; conflicts and uncertain writes remain protected.</p>
   </article>
 </section>
 
@@ -29,4 +30,6 @@
   <p class="field-help">Copyright © 2026 Open Playlist Sync contributors. Provided without warranty. <a class="text-link" href="https://github.com/maus97/OpenPlaylistSync" target="_blank" rel="noreferrer">View the source code ↗</a>. The complete license text is included in the repository.</p>
   <div class="hero-actions"><a class="button primary" href="/settings">Open Settings</a><a class="button ghost" href="/pairs">Open Playlists</a></div>
 </section>
+
+<section class="card"><h2>Installed version and help</h2><dl class="pair-facts"><div><dt>Application version</dt><dd>{{ build_info.version|default('Not supplied') }}</dd></div><div><dt>Build revision</dt><dd><code>{{ build_info.revision|default('Not supplied') }}</code></dd></div><div><dt>Database schema</dt><dd>{{ build_info.schema_revision|default(build_info.schema|default('Not supplied')) }}</dd></div></dl><p class="field-help">This describes the installed build. OPS does not check remote releases or update itself automatically.</p><div class="section-links"><a href="https://github.com/maus97/OpenPlaylistSync/issues" target="_blank" rel="noopener noreferrer">Report a problem ↗</a><a href="https://github.com/maus97/OpenPlaylistSync/security/policy" target="_blank" rel="noopener noreferrer">Report a security issue privately ↗</a><a href="https://github.com/maus97/OpenPlaylistSync/blob/main/docs/deployment.md" target="_blank" rel="noopener noreferrer">Deployment and backup help ↗</a></div><p class="muted-copy">Private backups need both the database and its matching encryption/session keys. Keep them out of Git and support reports. Test restoration before an update; never reset the database to solve a connection problem.</p></section>
 {% endblock %}

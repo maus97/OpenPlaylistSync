@@ -442,7 +442,7 @@ def test_pairs_and_activity_show_recovery_without_deleting_history(tmp_path, mon
         assert f"#{run_id}" in history.text
         assert "Resolved" in history.text
         assert "Authorization Required" in history.text
-        assert "Youtube Music" in history.text
+        assert "YouTube Music" in history.text
 
 
 def test_migration_upgrade_downgrade_preserves_account_and_history(tmp_path, monkeypatch):
